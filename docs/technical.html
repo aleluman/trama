@@ -48,7 +48,7 @@
       <header class="document-header"><h1>Trama · Current technical contract</h1>
 <p class="subtitle">Declarative form library for modern browsers</p>
 <dl class="metadata">
-<div><dt>Package version</dt><dd>0.1.2</dd></div>
+<div><dt>Package version</dt><dd>0.2.0</dd></div>
 <div><dt>Distribution</dt><dd>npm package <code>trama-forms</code></dd></div>
 <div><dt>License</dt><dd>MIT</dd></div>
 </dl>
@@ -244,7 +244,7 @@
 </section>
 
 <section class="chapter" id="performance"><h2>10. Performance</h2>
-<p>The budgets measure form resolution and publication. The results are historical evidence from the development of <strong>0.0.0</strong>. Row latency was measured on an earlier revision of Trama 0.0.0, before its latest engine adjustments, and the per-field presentation series, including the 40-field subtype series, were measured in earlier revisions of Trama 0.0.0. The ceilings in the "40-field ceilings" section, the resolution work with relations, and the instantiations were measured with those adjustments, on the 0.0.0 code in this repository. The server rendering series was measured after 0.1.2. No figure is automatically measured again after a change. In the timing series, each A/B comparison pits two variants, either code or form patterns, against each other in the same rounds, and each A/A calibration compares the same code against itself. Instantiations are compared as compiler counts. The repository still lacks a harness to reproduce these measurements, and adding one is an <a href="#open-questions">open question in chapter 7</a>.</p>
+<p>The budgets measure form resolution and publication. The results are historical evidence from the development of <strong>0.0.0</strong>. Row latency was measured on an earlier revision of Trama 0.0.0, before its latest engine adjustments, and the per-field presentation series, including the 40-field subtype series, were measured in earlier revisions of Trama 0.0.0. The ceilings in the "40-field ceilings" section, the resolution work with relations, and the instantiations were measured with those adjustments, on the 0.0.0 code in this repository. The server rendering series was measured on the 0.2.0 code. No figure is automatically measured again after a change. In the timing series, each A/B comparison pits two variants, either code or form patterns, against each other in the same rounds, and each A/A calibration compares the same code against itself. Instantiations are compared as compiler counts. The repository still lacks a harness to reproduce these measurements, and adding one is an <a href="#open-questions">open question in chapter 7</a>.</p>
 
 <h3>Row latency</h3>
 <p>The reference for the row budgets uses an Apple M5, Chromium, and production React 19.3, with 16 interleaved rounds and an A/A calibration of the same code in those rounds. The profile has 10, 100, and 1,000 rows of 24 fields. Latency budgets are read at p95. The renderer is responsible for the cost of mounting all rows and for virtualization.</p>
