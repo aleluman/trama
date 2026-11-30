@@ -163,6 +163,89 @@ const line = useFormState(row); // { …, touched, attempted } or undefined if t
       ]}
     />
 
+    <h2 id="server-rendering">Server rendering</h2>
+    <p>
+      React can render a Trama form to HTML on the server. With synchronous <code>initial</code>,
+      the HTML contains the opening values. During hydration, the binding uses the same opening
+      values even inside a deferred <code>Suspense</code> boundary. React then displays any changes
+      that arrived before the boundary hydrated, within the limits listed below. With{" "}
+      <code>initialFromQuery</code>, the server and the first client render show{" "}
+      <code>loading</code>, and the session opens in the client.
+    </p>
+    <Example
+      id="hydrate-form"
+      title="Render HTML and hydrate the form"
+      files={["examples/react/server-rendering.tsx"]}
+      steps={[
+        "Find the saved name in the HTML produced by renderToString.",
+        "Click Hydrate form. The field appears with the same name.",
+        "Edit the name. The hydrated form shows Edited.",
+      ]}
+    />
+    <p>
+      In the Next.js App Router, put the binding in a Client Component. The Server Component page
+      can pass the saved values as props.
+    </p>
+    <Snippet>{`// app/ContactForm.tsx
+"use client";
+
+import { defineForm, field } from "trama-forms/core";
+import { createReactBinding } from "trama-forms/react";
+
+const contact = defineForm({ fields: { name: field.text() } });
+const { Field, useFormSession } = createReactBinding({
+  text: ({ value, onChange }) => (
+    <label>
+      Name
+      <input value={value} onChange={(event) => onChange(event.currentTarget.value)} />
+    </label>
+  ),
+});
+
+export function ContactForm({ initial }: { initial: { name: string } }) {
+  const editor = useFormSession(contact, { initial });
+  return editor.status === "ready" ? <Field session={editor.session} name="name" /> : null;
+}
+
+// app/page.tsx
+import { ContactForm } from "./ContactForm";
+
+export default function Page() {
+  return <ContactForm initial={{ name: "Ana Pérez" }} />;
+}`}</Snippet>
+    <ul>
+      <li>
+        Use the same <code>definition</code>, <code>initial</code>, <code>scope</code>, and{" "}
+        <code>context</code> on the server and client.
+      </li>
+      <li>
+        A value query with parameters at opening calls the loader on the server. The HTML uses the
+        opening value, including when React streams the form after a response arrives. Supply the
+        query's field in <code>initial</code> to skip that opening request.
+      </li>
+      <li>
+        On the server, a failed output read inside <code>OutputBoundary</code> reaches the nearest{" "}
+        <code>Suspense</code> boundary. Without one, server rendering throws.
+      </li>
+      <li>
+        Sessions created with <code>createSession</code> hydrate against their current snapshot. The
+        opening snapshot is available through the binding's hooks for sessions opened with{" "}
+        <code>useFormSession</code>. If the application subscribes directly to a session or row
+        handle with <code>useSyncExternalStore</code>, it supplies its own server snapshot. If such
+        a session changes before a deferred boundary hydrates, React renders that boundary on the
+        client, or keeps the server's attributes when only attributes differ.
+      </li>
+      <li>
+        Row keys differ between the server and the client, so keep them out of the HTML. Use{" "}
+        <code>useId</code> for DOM IDs and a business ID from <code>initial</code> in formulas. A
+        row key as a React <code>key</code> is fine.
+      </li>
+      <li>
+        Removing a row before a deferred <code>Suspense</code> boundary that renders it hydrates
+        makes React render that boundary on the client and report a recoverable error.
+      </li>
+    </ul>
+
     <h2 id="multiple-registries">Multiple registries</h2>
     <p>
       A registry can cover only some field types. Its <code>Field</code> and{" "}

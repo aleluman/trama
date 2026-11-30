@@ -29,6 +29,22 @@ export const sessionKey = (session: object): number => {
   return key;
 };
 
+// The outputs of a session at its opening, which the server and the hydration
+// render: the view of watchOutputs reads the evaluations it was given.
+const openedOutputs = new WeakMap<object, unknown>();
+export const rememberOutputs = (session: Session<FormDefinition>) => {
+  openedOutputs.set(session, outputsOf(session));
+};
+// The current outputs of a session: watchOutputs gives them to its observer
+// at once.
+const outputsOf = <D extends FormDefinition>(session: Session<D>) => {
+  let current!: FormOutputs<D>;
+  session.watchOutputs((outputs) => {
+    current = outputs;
+  })();
+  return current;
+};
+
 export const OutputBoundary = <D extends FormDefinition>(props: BoundaryProps<D>): ReactNode =>
   createElement(CatchOutput<D>, { ...props, key: sessionKey(props.session) });
 
@@ -80,7 +96,11 @@ export const useOutputs = <D extends FormDefinition>(session: Session<D>): FormO
   // Each render owns its selection. An abandoned render cannot replace the
   // committed subscription, and React checks the selected values before commit.
   const selection = selectOutputs(session);
-  const snapshot = useSyncExternalStore(selection.subscribe, selection.getSnapshot);
+  const snapshot = useSyncExternalStore(
+    selection.subscribe,
+    selection.getSnapshot,
+    selection.getServerSnapshot,
+  );
   useLayoutEffect(() => {
     selection.finishRender();
   });
@@ -92,20 +112,17 @@ const selectOutputs = <D extends FormDefinition>(session: Session<D>) => {
   failures.set(session, errors);
   const names = new Set<keyof FormOutputs<D>>();
   let tracking = true;
-  const capture = () => {
-    let current!: FormOutputs<D>;
-    session.watchOutputs((outputs) => {
-      current = outputs;
-    })();
-    return current;
-  };
-  let snapshot = capture();
+  let snapshot = outputsOf(session);
   const update = (current: FormOutputs<D>) => {
     if ([...names].some((name) => !sameRead(snapshot, current, name))) snapshot = current;
     return snapshot;
   };
   return {
-    getSnapshot: () => update(capture()),
+    getSnapshot: () => update(outputsOf(session)),
+    // The opening becomes the selection of this render, so the check after
+    // hydrating compares the names it read.
+    getServerSnapshot: () =>
+      (snapshot = (openedOutputs.get(session) as FormOutputs<D> | undefined) ?? snapshot),
     subscribe: (notify: () => void) =>
       session.watchOutputs((current) => {
         const previous = snapshot;

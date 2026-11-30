@@ -7,6 +7,7 @@ import {
   type Scope,
   type Session,
 } from "../core/index.js";
+import { rememberOpening } from "./field.js";
 
 // The core requires scope for a form with async fields and the context a form
 // declares, which a generic definition cannot show; useFormSession requires
@@ -102,6 +103,12 @@ class Opening<D extends FormDefinition> {
     return this.#result.status !== "ready" || sameData(this.#context, context);
   }
   getSnapshot = (): FormEditor<D> => this.#result;
+  // React asks for it only on the server and while hydrating, in the render
+  // that created the session, so it remembers how the session opened.
+  getServerSnapshot = (): FormEditor<D> => {
+    if (this.#result.status === "ready") rememberOpening(this.#result.session);
+    return this.#result;
+  };
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => {
@@ -219,7 +226,7 @@ export const useSession = <D extends FormDefinition>(
   useEffect(() => {
     opening.update(options.initial);
   });
-  return useSyncExternalStore(opening.subscribe, opening.getSnapshot);
+  return useSyncExternalStore(opening.subscribe, opening.getSnapshot, opening.getServerSnapshot);
 };
 
 // Whether two values are equal as data, as the core compares them: the

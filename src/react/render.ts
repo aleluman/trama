@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import { jsx } from "react/jsx-runtime";
 import type { FieldDefinition } from "../core/index.js";
 import { AsyncField } from "./async.js";
-import { rendererOf, subtypeOf, type RendererTable } from "./coverage.js";
+import { listed, rendererOf, subtypeOf, type RendererTable } from "./coverage.js";
 import type { ShowErrors } from "./visible-messages.js";
 import { useField, type AnyState, type FieldSource } from "./field.js";
 import type {
@@ -19,7 +19,7 @@ import type {
 } from "./props.js";
 
 // The props of the renderer of each field type.
-type Props = {
+export type Props = {
   text: TextFieldProps;
   number: NumberFieldProps;
   checkbox: CheckboxFieldProps;
@@ -70,20 +70,6 @@ export const typeProps = {
       ? { readonly placeholder: string | undefined }
       : { readonly placeholder?: never });
 };
-// Whether the renderer of each field type takes the list of its view, as its
-// props say.
-const listed = {
-  text: false,
-  number: false,
-  checkbox: false,
-  select: false,
-  async: true,
-  date: false,
-  multiSelect: false,
-  multiAsync: true,
-} satisfies {
-  readonly [T in keyof Props]: "list" extends keyof Props[T] ? true : false;
-};
 
 // What a Field takes besides its source.
 export type FieldProps = {
@@ -120,7 +106,7 @@ export const useFieldRenderer = (
     onBlur: view.touch,
     onInputError: view.report,
   };
-  return renderField(renderers, source.list, item, value, view.edit, common, {
+  return renderField(renderers, source, item, value, view.edit, common, {
     placeholder: props.placeholder ?? state.placeholder,
     state,
     key: `${key}:${resetVersion}`,
@@ -132,7 +118,7 @@ export const useFieldRenderer = (
 // copying them.
 const renderField = (
   renderers: RendererTable,
-  lists: FieldSource["list"],
+  source: FieldSource,
   item: FieldDefinition,
   value: unknown,
   edit: (next: unknown) => void,
@@ -165,6 +151,6 @@ const renderField = (
       : { presentation: (item as { readonly presentation?: unknown }).presentation }),
   };
   // The list of a remote field belongs to the view.
-  if (listed[item.type]) return jsx(AsyncField, { ...props, renderer: Renderer, lists }, key);
+  if (listed[item.type]) return jsx(AsyncField, { ...props, renderer: Renderer, source }, key);
   return jsx(Renderer, props, key);
 };

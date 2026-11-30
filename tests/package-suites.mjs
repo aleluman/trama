@@ -137,6 +137,8 @@ export const integralSuites = [
 
 // Suites of trama-forms/react, which need React, jsdom, and TanStack Query installed.
 export const reactSuites = [
+  "server-react.test.mjs",
+  "hydration-react.test.mjs",
   "formulas-react.test.mjs",
   "events-react.test.mjs",
   "relations-react.test.mjs",

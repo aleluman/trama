@@ -1,3 +1,5 @@
+"use client";
+
 import type { ComponentClass, ComponentProps, ComponentType, ReactElement } from "react";
 import type {
   BoundField,

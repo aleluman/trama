@@ -1,5 +1,21 @@
 import type { FieldDefinition, FormDefinition, Loader } from "../core/index.js";
+import type { Props } from "./render.js";
 import type { ShowErrors } from "./visible-messages.js";
+
+// Whether the renderer of each field type takes the list of its view, as its
+// props say.
+export const listed = {
+  text: false,
+  number: false,
+  checkbox: false,
+  select: false,
+  async: true,
+  date: false,
+  multiSelect: false,
+  multiAsync: true,
+} satisfies {
+  readonly [T in keyof Props]: "list" extends keyof Props[T] ? true : false;
+};
 
 // The renderers of a binding by field type or subtype, as its checks see
 // them. The types of the entry keep the names that the declarations of a

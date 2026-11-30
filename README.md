@@ -44,7 +44,7 @@ pnpm run docs:dev
 
 ## Development
 
-The pnpm version is pinned in `packageManager`, and dependencies are pinned in `pnpm-lock.yaml`. Use Node 26.9.0 (`.node-version`) or later and pnpm 12.4.2. Node is used for development and verification and is outside the runtime contract. There is no guarantee of support for CommonJS, SSR, or older browsers.
+The pnpm version is pinned in `packageManager`, and dependencies are pinned in `pnpm-lock.yaml`. Use Node 26.9.0 (`.node-version`) or later and pnpm 12.4.2 for development and verification. The React binding supports server rendering and hydration. General production use in Node is outside the runtime contract. There is no guarantee of support for CommonJS or older browsers.
 
 ```sh
 pnpm run check

@@ -1,21 +1,28 @@
 import { useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { jsx } from "react/jsx-runtime";
-import type { Option, OptionList } from "../core/index.js";
+import { openingOf, type FieldSource } from "./field.js";
+import { sameEntries } from "./form-state.js";
 import type { CommonFieldProps } from "./props.js";
 
 // Creates the option list of its view, from the session or from the handle of
 // a row, which only a field that is not hidden has, and adds it to the props
-// of the renderer with actions that keep their identity.
+// of the renderer with actions that keep their identity. The server and the
+// hydration render the list of the opening, when its params then differ.
 export const AsyncField = ({
   renderer,
-  lists,
+  source,
   ...props
 }: CommonFieldProps<unknown> & {
   readonly renderer: ComponentType<CommonFieldProps<unknown>>;
-  readonly lists: (name: string) => OptionList<Option>;
+  readonly source: FieldSource;
 }) => {
-  const [list] = useState(() => lists(props.name));
-  const snapshot = useSyncExternalStore(list.subscribe, list.getSnapshot);
+  const [list] = useState(() => source.list(props.name));
+  const server = () => {
+    const current = list.getSnapshot();
+    const opened = openingOf(source.owner)?.lists.get(props.name);
+    return opened === undefined || sameEntries(opened, current) ? current : opened;
+  };
+  const snapshot = useSyncExternalStore(list.subscribe, list.getSnapshot, server);
   const view = useMemo(
     () =>
       Object.freeze({

@@ -5,11 +5,14 @@ import type {
   FormDefinition,
   Option,
   OptionList,
+  OptionListSnapshot,
   RowHandle,
+  RowKey,
   Session,
   Snapshot,
 } from "../core/index.js";
-import { sessionKey } from "./outputs.js";
+import { listed } from "./coverage.js";
+import { rememberOutputs, sessionKey } from "./outputs.js";
 
 // What a Field renders from: a session or the handle of a row. Both give the
 // definitions of their fields, a subscription, a snapshot whose values and
@@ -125,38 +128,75 @@ export const rowSource = (row: RowHandle): FieldSource => {
   return source;
 };
 
+// How a session that the server renders, or that the client hydrates, opened:
+// the snapshot of the session and of each of its rows, and the snapshot of a
+// new option list of each remote field. The server snapshots of the hooks
+// read it, so both render the opening whatever responses arrive in between.
+// Only the server snapshot of useFormSession takes it, in the render that
+// created the session: before any response.
+type Opened = {
+  readonly snapshot: unknown;
+  readonly lists: ReadonlyMap<string, OptionListSnapshot<Option>>;
+};
+const openings = new WeakMap<object, Opened>();
+export const openingOf = (owner: object): Opened | undefined => openings.get(owner);
+// What a server snapshot reads: the opening of a session or row the binding
+// remembered, or else its current snapshot.
+export const openedSnapshot = <S>(owner: object, current: () => S): S => {
+  const opened = openings.get(owner);
+  return opened === undefined ? current() : (opened.snapshot as S);
+};
+export const rememberOpening = (session: Session<FormDefinition>) => {
+  if (openings.has(session)) return;
+  remember(sessionSource(session));
+  // A wide definition has no collections in types, so the rows are cast.
+  const keysBy = session.getSnapshot().rows as Readonly<Record<string, readonly RowKey[]>>;
+  for (const [collection, keys] of Object.entries(keysBy))
+    for (const key of keys) remember(rowSource(session.row(collection as never, key as never)));
+  rememberOutputs(session);
+};
+const remember = (source: FieldSource) => {
+  const lists = new Map<string, OptionListSnapshot<Option>>();
+  for (const [name, item] of Object.entries(source.fields))
+    if (listed[item.type]) lists.set(name, source.list(name).getSnapshot());
+  openings.set(source.owner, { snapshot: source.snapshot(), lists });
+};
+
 // The view of one field of a source, the same while the Field keeps its
 // source, name and policy.
 // - Its selection keeps its object while the value, the state object, the
 //   reset version and the errors shown do not change: an attempt renders
-//   again only the fields whose errors it reveals.
+//   again only the fields whose errors it reveals. The server and the
+//   hydration select from the opening with the same held selection, so React
+//   renders again after hydrating only the fields that changed since.
 // - Its commands: the source accepts every edit, and the binding ignores one
 //   from the renderer while the field is disabled or read-only.
 const viewOf = (source: FieldSource, name: string, policy: ShowErrors) => {
   let selected: Selection | undefined;
   let attempted = false;
   const { subscribe, report } = pendingInput(source, name);
+  const selectFrom = (snapshot: SourceSnapshot | undefined) => {
+    if (snapshot === undefined) return (selected = undefined);
+    const value = snapshot.values[name];
+    const state = snapshot.fieldStates[name] as AnyState;
+    const { resetVersion } = snapshot;
+    const scope = source.attempted(snapshot);
+    const held = selected;
+    const same =
+      held !== undefined &&
+      Object.is(held.value, value) &&
+      held.state === state &&
+      held.resetVersion === resetVersion;
+    if (same && attempted === scope) return held;
+    attempted = scope;
+    const errors = visibleErrors(state, showsErrors(policy, state.touched, scope), held?.errors);
+    if (same && held.errors === errors) return held;
+    return (selected = { value, state, resetVersion, errors });
+  };
   return {
     subscribe,
-    select: () => {
-      const snapshot = source.snapshot();
-      if (snapshot === undefined) return (selected = undefined);
-      const value = snapshot.values[name];
-      const state = snapshot.fieldStates[name] as AnyState;
-      const { resetVersion } = snapshot;
-      const scope = source.attempted(snapshot);
-      const held = selected;
-      const same =
-        held !== undefined &&
-        Object.is(held.value, value) &&
-        held.state === state &&
-        held.resetVersion === resetVersion;
-      if (same && attempted === scope) return held;
-      attempted = scope;
-      const errors = visibleErrors(state, showsErrors(policy, state.touched, scope), held?.errors);
-      if (same && held.errors === errors) return held;
-      return (selected = { value, state, resetVersion, errors });
-    },
+    select: () => selectFrom(source.snapshot()),
+    serverSelect: () => selectFrom(openedSnapshot(source.owner, source.snapshot)),
     report,
     edit: (next: unknown) => {
       const state = source.snapshot()?.fieldStates[name] as AnyState | undefined;
@@ -223,6 +263,6 @@ const pendingInput = (source: FieldSource, name: string) => {
 export const useField = (source: FieldSource, name: string, policy: ShowErrors) => {
   const id = useId();
   const view = useMemo(() => viewOf(source, name, policy), [source, name, policy]);
-  const selection = useSyncExternalStore(view.subscribe, view.select);
+  const selection = useSyncExternalStore(view.subscribe, view.select, view.serverSelect);
   return { id, selection, view, key: `${sessionKey(source.owner)}:${name}` };
 };

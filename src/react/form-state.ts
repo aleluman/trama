@@ -5,7 +5,8 @@
 // It keeps its object while that content does not change, so the hook of a
 // row does not render for another, and a removed row gives undefined.
 import { useMemo, useSyncExternalStore } from "react";
-import type { FormDefinition, RowHandle, RowSnapshot, Session } from "../core/index.js";
+import type { FormDefinition, RowHandle, RowSnapshot, Session, Snapshot } from "../core/index.js";
+import { openedSnapshot } from "./field.js";
 import { showsErrors, visibleErrors, type ShowErrors } from "./visible-messages.js";
 
 type Scope = {
@@ -25,7 +26,7 @@ export const formStateOf =
     if ("definition" in source && collection !== undefined && !hasCollection(source, collection))
       throw new Error(`Unknown collection "${collection}"`);
     const select = useMemo(() => selectorOf(source, collection, policy), [source, collection]);
-    return useSyncExternalStore(source.subscribe, select);
+    return useSyncExternalStore(source.subscribe, select.current, select.server);
   };
 const hasCollection = (session: Session<FormDefinition>, name: string) =>
   Object.hasOwn(session.definition.collections, name);
@@ -35,7 +36,8 @@ const hasCollection = (session: Session<FormDefinition>, name: string) =>
 // version and queries, and whether it shows its own errors. Its view has the
 // errors shown in place of the two lists, and keeps its object while the
 // scope read and whether it shows are the same, and, when they are not, while
-// its content is.
+// its content is. The server and the hydration read the opening of the
+// source through the same view.
 const selectorOf = (source: Source, collection: string | undefined, policy: ShowErrors) => {
   let held: object | undefined;
   let heldShown = false;
@@ -46,22 +48,27 @@ const selectorOf = (source: Source, collection: string | undefined, policy: Show
     heldShown = shown;
     const errors = visibleErrors(scope, shown, last?.errors);
     const candidate = { ...withoutKeys(scope, omitted), errors };
-    if (last === undefined || !sameView(last, candidate)) last = Object.freeze(candidate);
+    if (last === undefined || !sameEntries(last, candidate)) last = Object.freeze(candidate);
     return last;
   };
-  if ("definition" in source)
-    return () => {
-      const { form } = source.getSnapshot();
-      if (collection !== undefined) {
-        const scope = (form.collections as Readonly<Record<string, Scope>>)[collection] as Scope;
-        return view(scope, form.attempted, external);
-      }
-      return view(form, form.attempted, ofForm);
+  if ("definition" in source) {
+    const read = ({ form }: Snapshot<FormDefinition>) => {
+      if (collection === undefined) return view(form, form.attempted, ofForm);
+      const scope = (form.collections as Readonly<Record<string, Scope>>)[collection] as Scope;
+      return view(scope, form.attempted, external);
     };
-  return () => {
-    const row: RowSnapshot | undefined = source.getSnapshot();
+    return {
+      current: () => read(source.getSnapshot()),
+      server: () => read(openedSnapshot(source, () => source.getSnapshot())),
+    };
+  }
+  const read = (row: RowSnapshot | undefined) => {
     if (row === undefined) return (last = undefined);
     return view(row, showsErrors(policy, row.touched, row.attempted), ofRow);
+  };
+  return {
+    current: () => read(source.getSnapshot()),
+    server: () => read(openedSnapshot(source, () => source.getSnapshot())),
   };
 };
 // What a view leaves out of each scope: the external errors, which are among
@@ -75,7 +82,10 @@ const withoutKeys = (scope: Scope, keys: readonly string[]): View => {
     if (!keys.includes(key)) rest[key] = (scope as Readonly<Record<string, unknown>>)[key];
   return rest as View;
 };
-const sameView = (a: View, b: View) => {
-  const keys = Object.keys(b);
-  return keys.length === Object.keys(a).length && keys.every((key) => a[key] === b[key]);
+// Whether two objects have the same keys with the same values.
+export const sameEntries = (a: object, b: object) => {
+  const left = a as Readonly<Record<string, unknown>>;
+  const right = b as Readonly<Record<string, unknown>>;
+  const keys = Object.keys(right);
+  return keys.length === Object.keys(left).length && keys.every((key) => left[key] === right[key]);
 };
