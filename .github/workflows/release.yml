@@ -24,6 +24,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check that the tag matches the package version
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      # The GitHub Release notes are the version's CHANGELOG.md section. A missing section fails here, before staging.
+      - name: Extract the release notes
+        run: node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" > release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+          overwrite: true
       # A staged version is not public until it is approved, so this check does not see it. A rerun before
       # approval stages again, and npm rejects it because the staged version reserves its number.
       - name: Check whether the version is already on npm
@@ -40,6 +48,7 @@ jobs:
         with:
           name: package
           path: trama-forms-*.tgz
+          overwrite: true
       # pnpm run check builds the guide, with relative asset paths, in .artifacts/site.
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -87,3 +96,24 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  release:
+    needs: [check, stage]
+    # Same condition as the guide: the release exists once the version is staged or already on npm.
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.stage.result == 'success' || needs.stage.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      # Only this job can write repository contents to create or update the GitHub Release.
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - name: Create or update the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # A rerun finds the release already created and replaces its notes.
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md \
+            || gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md

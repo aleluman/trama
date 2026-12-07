@@ -13,10 +13,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # A release pull request bumps the version with changeset version, which consumes the changesets. It must
+      # leave none pending and give the new version its changelog entry.
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          base=$(git show "origin/$BASE_REF:package.json" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+          version=$(node -p 'require("./package.json").version')
+          if [ "$base" = "$version" ]; then
+            pnpm changeset status --since="origin/$BASE_REF"
+          else
+            node scripts/release-notes.mjs "$version" > /dev/null
+            pending=$(find .changeset -name '*.md' ! -name README.md)
+            if [ -n "$pending" ]; then
+              echo "The release pull request leaves changesets unconsumed: $pending"
+              exit 1
+            fi
+          fi
       - run: pnpm run check
